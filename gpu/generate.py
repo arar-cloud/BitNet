@@ -122,7 +122,7 @@ class FastGen:
 
         s = torch.cuda.Stream()
         s.wait_stream(torch.cuda.current_stream())
-        
+
         with torch.cuda.stream(s):
             _ = self.prefill_model.forward_with_attn_bias(
                 token_values=self._prefill_inputs[0],
@@ -164,8 +164,11 @@ class FastGen:
                 length=self.gen_args.gen_bsz * self.max_seq_length,
             )
 
-        seq_lens = [1 for _ in range(self.gen_args.gen_bsz)]
-        kv_seq_lens = [self.gen_args.prompt_length for _ in range(self.gen_args.gen_bsz)]
+        # Pre-allocate seq_lens arrays once to avoid recreation in replay loop
+        gen_bsz = self.gen_args.gen_bsz
+        prompt_len = self.gen_args.prompt_length
+        seq_lens = [1 for _ in range(gen_bsz)]
+        kv_seq_lens = [prompt_len for _ in range(gen_bsz)]
 
         bias = AttnBias.from_seqlens(
             q_seqlen=seq_lens,
@@ -180,7 +183,7 @@ class FastGen:
 
         s = torch.cuda.Stream()
         s.wait_stream(torch.cuda.current_stream())
-        
+
         with torch.cuda.stream(s):
             _ = self.decode_model.forward_with_attn_bias(
                 token_values=self._generate_inputs[0],
@@ -255,7 +258,7 @@ class FastGen:
             probs = torch.softmax(logits / temp, dim=-1)
             next_token = sample_utils.top_p(probs, top_p)
         else:
-            next_token = torch.argmax(logits, dim=-1)        
+            next_token = torch.argmax(logits, dim=-1)
 
         next_token = next_token.reshape(bs)
         out_tokens[0, :] = next_token
