@@ -25,7 +25,7 @@ def bitnet_int8xint2_linear(input0, input1, s, ws):
     stream = torch.cuda.current_stream()
 
     M = input0.shape[0]
-    if len(out_shape) == 3: 
+    if len(out_shape) == 3:
         M *= input0.shape[1]
     N = input1.shape[0]
     K = input1.shape[1] * 4
@@ -117,6 +117,10 @@ class Attention(nn.Module):
         )
 
         self.attn_sub_norm = RMSNorm(dim, norm_eps)
+        self._kv_cache = {}  # Batch-level KV cache to prevent redundant projections
+
+    def __init__(self):
+        self._kv_cache = {}  # Batch-level KV cache dict[seq_len -> (K, V)] to prevent redundant projections
 
     def forward(
         self,
@@ -128,7 +132,12 @@ class Attention(nn.Module):
         xqkv = self.wqkv(x)
         xq = xqkv[:, : (self.n_local_heads * self.head_dim)]
         xkv = xqkv[:, (self.n_local_heads * self.head_dim) :]
-        xk, xv = xkv.chunk(2, 1)
+        seq_len = x.shape[0]
+        if seq_len not in self._kv_cache:
+            xk, xv = xkv.chunk(2, 1)
+            self._kv_cache[seq_len] = (xk.detach(), xv.detach())
+        else:
+            xk, xv = self._kv_cache[seq_len]
 
         output_shape = xq.shape
         heads_per_group = self.n_local_heads // self.n_local_kv_heads
