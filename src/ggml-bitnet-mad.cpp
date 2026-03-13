@@ -8,6 +8,11 @@
 #include <cmath>
 #include <cstring>
 
+// Buffer pool for GEMM temporary allocations (allocated once at init, reused across calls)
+// Reduces malloc/free overhead in tight loops and improves cache locality
+static thread_local std::vector<int32_t> g_gemm_tmp_buffer;
+static thread_local bool g_buffer_initialized = false;
+
 #if defined(__AVX__) || defined(__AVX2__) || defined(__AVX512F__) || defined(__SSSE3__)
 #define QK_I2_S 128
 #elif defined(__ARM_NEON)
@@ -48,7 +53,24 @@ static inline int hsum_i32_8(const __m256i a) {
 }
 #endif
 
+// Initialize thread-local buffer pool for GEMM operations
+static inline void init_gemm_buffer_pool(size_t capacity) {
+    if (!g_buffer_initialized) {
+        g_gemm_tmp_buffer.reserve(capacity);
+        g_buffer_initialized = true;
+    }
+}
+
+// Reusable accessor for GEMM temporary buffer
+static inline std::vector<int32_t>& get_gemm_tmp_buffer(size_t needed_size) {
+    if (g_gemm_tmp_buffer.size() < needed_size) {
+        g_gemm_tmp_buffer.resize(needed_size);
+    }
+    return g_gemm_tmp_buffer;
+}
+
 size_t quantize_i2_s(const float * src, void * dst, int64_t nrow, int64_t n_per_row, const float * quant_weights) {
+    init_gemm_buffer_pool(n_per_row);
 #if defined(__AVX__) || defined(__AVX2__) || defined(__AVX512F__) || defined(__SSSE3__)
 #if defined(ACT_PARALLEL)
     size_t row_size = ggml_row_size(GGML_TYPE_I2_S, n_per_row);
