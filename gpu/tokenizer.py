@@ -141,9 +141,11 @@ class Tokenizer:
             )
         )
         t: List[int] = []
+        # Pre-cache model reference to eliminate repeated attribute lookups in loop
+        model = self.model
         for substr in substrs:
             t.extend(
-                self.model.encode(
+                model.encode(
                     substr,
                     allowed_special=allowed_special,
                     disallowed_special=disallowed_special,
@@ -198,7 +200,7 @@ class ChatFormat:
     def __init__(self, tokenizer: Tokenizer):
         self.tokenizer = tokenizer
         self.eot_id = tokenizer.special_tokens["<|eot_id|>"]
-    
+
     def decode(self, tokens: List[int]) -> str:
         # Decode the tokens to a string.
         decoded_str = self.tokenizer.decode(tokens)
@@ -250,7 +252,7 @@ class ChatFormat:
         # Add the start of an assistant message for the model to complete.
         if completion:
             tokens.extend(self.encode_header({"role": "assistant", "content": ""}))
-        
+
         if return_target:
             return tokens, targets
 
