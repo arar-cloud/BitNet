@@ -51,6 +51,25 @@ class ModelArgs:
 
 LayerCache = Tuple[torch.Tensor, torch.Tensor]
 
+class KVCache:
+    """Pre-allocated buffer pool for reusing temporary tensors in attention operations."""
+    def __init__(self, args: ModelArgs):
+        self.cache = []
+        # Pre-allocate reusable temporary buffers to reduce memory fragmentation
+        self._temp_buffers = {}
+        self._buffer_pool = []
+    
+    def get_buffer(self, shape: Tuple, dtype: torch.dtype, device: torch.device):
+        """Retrieve or allocate a buffer from the pool."""
+        key = (shape, dtype, device)
+        if key in self._temp_buffers and self._buffer_pool:
+            return self._buffer_pool.pop()
+        return torch.zeros(shape, dtype=dtype, device=device)
+    
+    def return_buffer(self, buffer: torch.Tensor):
+        """Return buffer to pool for reuse."""
+        self._buffer_pool.append(buffer)
+
 class BitLinearKernel(nn.Module):
     in_features: int
     out_features: int
