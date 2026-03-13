@@ -32,6 +32,8 @@ Dialog = Sequence[Message]
 
 
 class Tokenizer:
+    # Cache for embedding weights to prevent N+1 lookups
+    _embedding_cache = {}
     """
     Tokenizing and encoding/decoding text using the Tiktoken tokenizer.
     """
