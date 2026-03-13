@@ -128,11 +128,13 @@ class Attention(nn.Module):
         cache: LayerCache,
         attn_bias: AttnBias,
     ) -> torch.Tensor:
+        # Pre-cache batch/seq dimensions and head computations to avoid repeated calculations
+        seq_len = x.shape[0]
+        heads_per_group = self.n_local_heads // self.n_local_kv_heads
 
         xqkv = self.wqkv(x)
         xq = xqkv[:, : (self.n_local_heads * self.head_dim)]
         xkv = xqkv[:, (self.n_local_heads * self.head_dim) :]
-        seq_len = x.shape[0]
         if seq_len not in self._kv_cache:
             xk, xv = xkv.chunk(2, 1)
             self._kv_cache[seq_len] = (xk.detach(), xv.detach())
@@ -140,7 +142,6 @@ class Attention(nn.Module):
             xk, xv = self._kv_cache[seq_len]
 
         output_shape = xq.shape
-        heads_per_group = self.n_local_heads // self.n_local_kv_heads
         xq = xq.view(
             1, xq.shape[0], self.n_local_kv_heads, heads_per_group, self.head_dim
         )
