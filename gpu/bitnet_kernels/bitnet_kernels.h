@@ -60,6 +60,34 @@ __device__ inline bool safe_offset_arithmetic(long long base, long long offset, 
 }
 
 /**
+ * Template parameter validation helpers
+ * Ensures kernel launch parameters are valid and respect hardware limits
+ */
+namespace kernel_config {
+    // Hardware constraints
+    static constexpr int MAX_BLOCK_SIZE = 1024;
+    static constexpr int MAX_DIMENSION = 65536;  // Max grid/block dimension
+    static constexpr int MAX_SHARED_MEMORY = 98304; // 96KB per block
+    
+    // Compile-time template parameter validation
+    template<int V>
+    struct validate_positive {
+        static_assert(V > 0, "Template parameter must be positive");
+    };
+    
+    template<int M, int N, int K, int ws_num, int K_block_size, int N_block_size>
+    struct validate_kernel_params {
+        static_assert(M > 0 && M <= MAX_DIMENSION, "M parameter out of range");
+        static_assert(N > 0 && N <= MAX_DIMENSION, "N parameter out of range");
+        static_assert(K > 0 && K <= MAX_DIMENSION, "K parameter out of range");
+        static_assert(ws_num > 0, "ws_num must be positive");
+        static_assert(K_block_size > 0 && K_block_size <= K, "K_block_size invalid");
+        static_assert(N_block_size > 0 && N_block_size <= N, "N_block_size invalid");
+        static_assert(K_block_size * N_block_size <= MAX_BLOCK_SIZE, "Block size exceeds hardware limit");
+    };
+}
+
+/**
  * Shared memory configuration validation
  * Ensures threadblock size is compatible with shared memory allocation
  */
