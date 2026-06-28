@@ -1,6 +1,25 @@
 #include "bitnet_kernels.h"
 
 extern "C" void bitlinear_int8xint2(int8_t* input0, int8_t* input1, __nv_bfloat16* output0, __nv_bfloat16* s, __nv_bfloat16* ws, int M, int N, int K, cudaStream_t stream){
+    // Security: Validate pointer arguments
+    if (input0 == nullptr || input1 == nullptr || output0 == nullptr || s == nullptr || ws == nullptr) {
+        fprintf(stderr, "ERROR: Null pointer passed to bitlinear_int8xint2\n");
+        return;
+    }
+    
+    // Security: Validate tensor dimensions
+    if (M <= 0 || N <= 0 || K <= 0) {
+        fprintf(stderr, "ERROR: Invalid tensor dimensions M=%d N=%d K=%d\n", M, N, K);
+        return;
+    }
+    
+    // Security: Check for integer overflow in size calculations
+    const long long max_dim = 2147483647LL; // INT32_MAX
+    if ((long long)M * N > max_dim || (long long)M * K > max_dim || (long long)N * K > max_dim) {
+        fprintf(stderr, "ERROR: Tensor size would overflow: M=%d N=%d K=%d\n", M, N, K);
+        return;
+    }
+    
     if (M == 1 && N == 3840 && K == 2560){
         ladder_int8xint2_kernel<1, 3840, 2560, 3, 8, 16><<<dim3(240, 1, 1), dim3(8, 16, 1), 0, stream>>>(input0, input1, output0, s, ws);
     }
