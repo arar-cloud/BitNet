@@ -2,6 +2,7 @@ import json
 import os
 import re
 import sys
+import logging
 from pathlib import Path
 from typing import Optional
 from dataclasses import dataclass
@@ -11,6 +12,22 @@ from einops import rearrange
 from safetensors.torch import save_file
 import model
 from pack_weight import convert_weight_int8_to_int2
+
+# Security: Setup audit logging
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+if not logger.handlers:
+    handler = logging.FileHandler('checkpoint_audit.log')
+    handler.setFormatter(logging.Formatter('%(asctime)s - %(levelname)s - %(message)s'))
+    logger.addHandler(handler)
+
+def check_checkpoint_access():
+    """Check if current process has authorization to access checkpoints."""
+    # In multi-tenant deployments, implement actual access control
+    # For now, log the operation for audit trail
+    uid = os.getuid() if hasattr(os, 'getuid') else 'unknown'
+    logger.info(f"Checkpoint access requested by UID {uid}")
+    return True
 
 # Security: Safe checkpoint loading
 def load_checkpoint_safely(checkpoint_path: str, max_file_size_gb: int = 10) -> dict:
