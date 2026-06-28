@@ -24,9 +24,24 @@
 #define TVM_ENBALE_EFFICIENT_SMEM_PTR_CAST 0
 #endif
 
+// Security: Safe index calculation with overflow detection
+__device__ inline bool safe_add(int a, int b, int& result) {
+  if ((b > 0 && a > INT_MAX - b) || (b < 0 && a < INT_MIN - b)) return false;
+  result = a + b;
+  return true;
+}
+
+__device__ inline bool safe_multiply(int a, int b, int& result) {
+  if (a > INT_MAX / b || a < INT_MIN / b) return false;
+  result = a * b;
+  return true;
+}
+
 template <typename T1, typename T2>
 __device__ void decode_i2s_to_i8s(T1 *_i2s, T2 *_i8s, const int N = 16)
 {
+  if (_i2s == nullptr || _i8s == nullptr) return;
+  if (N <= 0 || N > 1024) return;  // Security: validate dimension
   // convert 8 int2b_t to 8 int8b_t -> 2 int32
   uint *i8s = reinterpret_cast<uint *>(_i8s);
 
