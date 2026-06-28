@@ -51,6 +51,8 @@ extern "C" void bitlinear_int8xint2(int8_t* input0, int8_t* input1, __nv_bfloat1
         ladder_int8xint2_kernel<1, 55296, 5120, 1, 8, 16><<<dim3(3456, 1, 1), dim3(8, 16, 1), 0, stream>>>(input0, input1, output0, s, ws);
     }
     else{
+        // Security: Log kernel execution parameters for audit trail
+        fprintf(stderr, "AUDIT: kernel M=%d N=%d K=%d stream=%p\n", M, N, K, stream);
         std::cout << "required ladder gemm kernel: M " << M << ", N " << N << ", K " << K << std::endl;
     }
 }
