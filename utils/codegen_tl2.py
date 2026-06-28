@@ -721,6 +721,14 @@ if __name__ == "__main__":
     tbl_impl_code = []
     k_list = []
 
+    # Security: Verify list lengths match before processing
+    if not (len(kernel_shapes) > 0 and len(BM_list) > 0 and len(BK_list) > 0 and len(bm_list) > 0):
+        raise ValueError("Kernel configuration lists are empty")
+    
+    if not (len(BM_list) == len(BK_list) == len(bm_list)):
+        raise ValueError(f"Configuration list length mismatch: "
+                        f"BM_list({len(BM_list)}) BK_list({len(BK_list)}) bm_list({len(bm_list)})")
+    
     for i in range(len(kernel_shapes)):
         k_list.append(get_three_k_two_k(kernel_shapes[i][1], BK_list[i]))
 
