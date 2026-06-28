@@ -109,8 +109,53 @@ def load_config_file_safe(config_path):
     except Exception as e:
         raise ValueError(f"Failed to load config file: {e}")
 
+def sanitize_generated_code(code_str):
+    """
+    Sanitize generated C code to prevent unsafe constructs.
+    
+    Args:
+        code_str: Generated C code string
+        
+    Returns:
+        Sanitized C code
+        
+    Raises:
+        ValueError: If code contains unsafe patterns
+    """
+    if not isinstance(code_str, str):
+        raise ValueError(f"Code must be string, got {type(code_str).__name__}")
+    
+    # Check for dangerous patterns
+    dangerous_patterns = [
+        r'exec\s*\(',
+        r'eval\s*\(',
+        r'system\s*\(',
+        r'popen\s*\(',
+        r'__asm__',
+        r'volatile\s+\*',
+        r'reinterpret_cast.*\*',
+    ]
+    
+    import re
+    for pattern in dangerous_patterns:
+        if re.search(pattern, code_str, re.IGNORECASE):
+            raise ValueError(f"Generated code contains unsafe pattern: {pattern}")
+    
+    # Validate balanced braces and parentheses
+    if code_str.count('{') != code_str.count('}'):
+        raise ValueError("Generated code has unbalanced braces")
+    
+    if code_str.count('(') != code_str.count(')'):
+        raise ValueError("Generated code has unbalanced parentheses")
+    
+    # Check code size is reasonable
+    if len(code_str) > 1024 * 1024:  # 1MB max
+        raise ValueError(f"Generated code too large: {len(code_str)} bytes")
+    
+    return code_str
+
 def gen_ctor_code():
-    kernel_code = "\n\
+    kernel_code = "\n\\
 #include \"ggml-bitnet.h\"\n\
 #define GGML_BITNET_MAX_NODES 8192\n\
 static bool initialized = false;\n\
