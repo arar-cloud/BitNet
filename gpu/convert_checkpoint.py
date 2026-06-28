@@ -38,11 +38,32 @@ def load_checkpoint_safely(checkpoint_path: str, max_file_size_gb: int = 10) -> 
     
     return checkpoint
 
+def validate_checkpoint_path(path: str, allow_absolute: bool = False) -> str:
+    """Validate checkpoint path to prevent directory traversal attacks."""
+    if not path:
+        raise ValueError("Checkpoint path cannot be empty")
+    
+    # Reject explicit traversal patterns
+    if '..' in path or path.startswith('/'):
+        raise ValueError(f"Invalid checkpoint path: {path}")
+    
+    # Resolve to absolute path
+    abs_path = Path(path).resolve()
+    base_path = Path.cwd().resolve()
+    
+    # Verify path is within current directory
+    if not str(abs_path).startswith(str(base_path)):
+        raise ValueError(f"Checkpoint path traversal detected: {path}")
+    
+    return str(path)
+
 @torch.inference_mode()
 def convert_ts_checkpoint(
     *,
     input_path: str = "",
 ) -> None:
+    # Security: Validate input path
+    input_path = validate_checkpoint_path(input_path)
 
     config = model.ModelArgs()
     print(f"Model config {config.__dict__}")
