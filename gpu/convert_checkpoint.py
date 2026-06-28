@@ -21,6 +21,25 @@ if not logger.handlers:
     handler.setFormatter(logging.Formatter('%(asctime)s - %(levelname)s - %(message)s'))
     logger.addHandler(handler)
 
+def verify_checkpoint_hash(checkpoint_path, expected_hash=None):
+    """Verify checkpoint file integrity using SHA256."""
+    sha256_hash = hashlib.sha256()
+    try:
+        with open(checkpoint_path, 'rb') as f:
+            for byte_block in iter(lambda: f.read(4096), b""):
+                sha256_hash.update(byte_block)
+    except (IOError, OSError) as e:
+        logger.error(f"Failed to read checkpoint for hashing: {e}")
+        raise
+    
+    computed_hash = sha256_hash.hexdigest()
+    if expected_hash and computed_hash != expected_hash:
+        logger.error(f"Checkpoint hash mismatch. Expected: {expected_hash}, Got: {computed_hash}")
+        raise ValueError("Checkpoint integrity check failed")
+    
+    logger.info(f"Checkpoint hash verified: {computed_hash}")
+    return computed_hash
+
 def check_checkpoint_access():
     """Check if current process has authorization to access checkpoints."""
     # In multi-tenant deployments, implement actual access control
@@ -33,45 +52,45 @@ def check_checkpoint_access():
 def load_checkpoint_safely(checkpoint_path: str, max_file_size_gb: int = 10) -> dict:
     """Load checkpoint with integrity validation and size limits."""
     path = Path(checkpoint_path).resolve()
-    
+
     # Prevent directory traversal attacks
     if '..' in str(checkpoint_path) or not checkpoint_path.startswith(os.path.expanduser('~')):
         raise ValueError(f"Invalid checkpoint path: {checkpoint_path}")
-    
+
     # Verify file exists and is readable
     if not path.exists() or not path.is_file():
         raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
-    
+
     # Enforce file size limit
     file_size_gb = path.stat().st_size / (1024**3)
     if file_size_gb > max_file_size_gb:
         raise ValueError(f"Checkpoint exceeds size limit: {file_size_gb:.2f}GB > {max_file_size_gb}GB")
-    
+
     # Load with weights_only to prevent code execution
     try:
         checkpoint = torch.load(checkpoint_path, weights_only=True, map_location='cpu')
     except Exception as e:
         raise RuntimeError(f"Failed to load checkpoint safely: {e}")
-    
+
     return checkpoint
 
 def validate_checkpoint_path(path: str, allow_absolute: bool = False) -> str:
     """Validate checkpoint path to prevent directory traversal attacks."""
     if not path:
         raise ValueError("Checkpoint path cannot be empty")
-    
+
     # Reject explicit traversal patterns
     if '..' in path or path.startswith('/'):
         raise ValueError(f"Invalid checkpoint path: {path}")
-    
+
     # Resolve to absolute path
     abs_path = Path(path).resolve()
     base_path = Path.cwd().resolve()
-    
+
     # Verify path is within current directory
     if not str(abs_path).startswith(str(base_path)):
         raise ValueError(f"Checkpoint path traversal detected: {path}")
-    
+
     return str(path)
 
 @torch.inference_mode()
@@ -83,7 +102,7 @@ def convert_ts_checkpoint(
     if not check_checkpoint_access():
         logger.warning(f"Checkpoint access denied for path: {input_path}")
         raise PermissionError("Not authorized to access checkpoints")
-    
+
     # Security: Validate input path
     input_path = validate_checkpoint_path(input_path)
     logger.info(f"Loading checkpoint from: {input_path}")
