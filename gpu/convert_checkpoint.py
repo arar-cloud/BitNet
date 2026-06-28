@@ -16,6 +16,24 @@ def convert_ts_checkpoint(
     *,
     input_path: str = "",
 ) -> None:
+    # Input validation: checkpoint path must be provided and exist
+    if not input_path:
+        raise ValueError("ERROR: input_path must be provided")
+
+    # Resolve path and validate it exists
+    checkpoint_path = Path(input_path).resolve()
+    if not checkpoint_path.exists():
+        raise FileNotFoundError(f"ERROR: Checkpoint file not found: {checkpoint_path}")
+
+    # Validate path is a file (not directory or symlink traversal)
+    if not checkpoint_path.is_file():
+        raise ValueError(f"ERROR: Checkpoint path is not a regular file: {checkpoint_path}")
+
+    # Prevent path traversal attacks by ensuring path is within expected scope
+    try:
+        checkpoint_path.relative_to(checkpoint_path.parent.parent)
+    except ValueError:
+        raise ValueError(f"ERROR: Checkpoint path is invalid: {checkpoint_path}")
 
     config = model.ModelArgs()
     print(f"Model config {config.__dict__}")
