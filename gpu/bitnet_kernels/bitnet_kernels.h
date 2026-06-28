@@ -7,6 +7,10 @@
 #include <cuda_fp16.h>
 #include <cuda_bf16.h>
 
+// Security: Pointer validation macros
+#define VALIDATE_POINTER(ptr) if ((ptr) == nullptr) return false;
+#define VALIDATE_DIMENSION(dim) if ((dim) <= 0 || (dim) > 1000000) return false;
+
 
 #if (((__CUDACC_VER_MAJOR__ == 11) && (__CUDACC_VER_MINOR__ >= 4)) || (__CUDACC_VER_MAJOR__ > 11))
 #define TVM_ENABLE_L2_PREFETCH 1
