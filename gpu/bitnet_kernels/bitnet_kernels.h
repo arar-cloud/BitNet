@@ -59,6 +59,17 @@ __device__ inline bool safe_offset_arithmetic(long long base, long long offset, 
   return (base + offset) < max_size;
 }
 
+/**
+ * Shared memory configuration validation
+ * Ensures threadblock size is compatible with shared memory allocation
+ */
+__device__ inline bool validate_shared_memory_config(int block_size, size_t shared_mem_bytes) {
+    // Maximum shared memory per thread on most modern GPUs: ~96KB
+    // Allow safe margin: 80KB per threadblock
+    const size_t MAX_SHARED_PER_BLOCK = 81920; // 80KB
+    return shared_mem_bytes <= MAX_SHARED_PER_BLOCK && block_size > 0 && block_size <= 1024;
+}
+
 template <int M, int N, int K, int ws_num, int K_block_size, int N_block_size>
 __global__ void __launch_bounds__(128) ladder_int8xint2_kernel(int8_t* __restrict__ A, int8_t* __restrict__ B, __nv_bfloat16* __restrict__ dtype_transform, __nv_bfloat16* __restrict__ s, __nv_bfloat16* __restrict__ ws) {
   constexpr int K_per_loop = 16;
