@@ -47,6 +47,11 @@ __device__ void decode_i2s_to_i8s(T1 *_i2s, T2 *_i8s, const int N = 16)
   }
 }
 
+// Forward declaration of bounds checking helper
+__device__ inline bool safe_index_in_range(long long idx, long long max_size) {
+  return idx >= 0 && idx < max_size;
+}
+
 template <int M, int N, int K, int ws_num, int K_block_size, int N_block_size>
 __global__ void __launch_bounds__(128) ladder_int8xint2_kernel(int8_t* __restrict__ A, int8_t* __restrict__ B, __nv_bfloat16* __restrict__ dtype_transform, __nv_bfloat16* __restrict__ s, __nv_bfloat16* __restrict__ ws) {
   constexpr int K_per_loop = 16;
@@ -80,8 +85,11 @@ __global__ void __launch_bounds__(128) ladder_int8xint2_kernel(int8_t* __restric
   for (int offset = K_block_size/2; offset > 0; offset /= 2) {
     red_buf0[0] += __shfl_down_sync(__activemask(), red_buf0[0], offset, K_block_size);
   }
+  // Compute output indices with overflow protection
+  long long out_idx_check = ((long long)blockIdx.x * N_block_size) + (long long)threadIdx.y;
   int out_idx = ((((int)blockIdx.x) * N_block_size) + ((int)threadIdx.y));
   int ws_idx = out_idx / (N / ws_num);
-  if (threadIdx.x == 0)
+  // Validate indices before memory access
+  if (threadIdx.x == 0 && safe_index_in_range(out_idx_check, (long long)M * N) && safe_index_in_range((long long)ws_idx, ws_num))
     dtype_transform[out_idx] = (__nv_bfloat16)(((float)red_buf0[0])/(float)s[0]*(float)ws[ws_idx]);
 }
