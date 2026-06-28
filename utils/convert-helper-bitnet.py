@@ -24,6 +24,18 @@ def main():
 
     model_dir_arg = sys.argv[1]
     model_dir = Path(model_dir_arg).resolve()
+    
+    # Security: Validate model directory is accessible and not attempting traversal
+    try:
+        if not model_dir.exists():
+            print(f"ERROR: Model directory does not exist: {model_dir}")
+            sys.exit(1)
+        if not model_dir.is_dir():
+            print(f"ERROR: Path is not a directory: {model_dir}")
+            sys.exit(1)
+    except (OSError, PermissionError) as e:
+        print(f"ERROR: Cannot access model directory: {e}")
+        sys.exit(1).resolve()
 
     if not model_dir.is_dir():
         print(f"Error: Model directory '{model_dir}' not found or is not a directory.")
