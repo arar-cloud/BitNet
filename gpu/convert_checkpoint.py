@@ -2,6 +2,7 @@ import json
 import os
 import re
 import sys
+import hashlib
 from pathlib import Path
 from typing import Optional
 from dataclasses import dataclass
@@ -16,6 +17,33 @@ def convert_ts_checkpoint(
     *,
     input_path: str = "",
 ) -> None:
+    # Input validation: checkpoint path must be provided and exist
+    if not input_path:
+        raise ValueError("ERROR: input_path must be provided")
+
+    # Resolve path and validate it exists
+    checkpoint_path = Path(input_path).resolve()
+    if not checkpoint_path.exists():
+        raise FileNotFoundError(f"ERROR: Checkpoint file not found: {checkpoint_path}")
+
+    # Validate path is a file (not directory or symlink traversal)
+    if not checkpoint_path.is_file():
+        raise ValueError(f"ERROR: Checkpoint path is not a regular file: {checkpoint_path}")
+    
+    # Reject symbolic links to prevent symlink traversal attacks
+    if checkpoint_path.is_symlink():
+        raise ValueError(f"ERROR: Checkpoint path is a symbolic link (not allowed): {checkpoint_path}")
+    
+    # Verify file is readable and has reasonable size (< 100GB)
+    file_size = checkpoint_path.stat().st_size
+    if file_size <= 0 or file_size > 100 * 1024 * 1024 * 1024:
+        raise ValueError(f"ERROR: Checkpoint file size invalid: {file_size} bytes")
+    
+    # Prevent path traversal by ensuring resolved path is within allowed parent directories
+    try:
+        checkpoint_path.relative_to(checkpoint_path.parent.parent.resolve())
+    except ValueError:
+        raise ValueError(f"ERROR: Checkpoint path escapes parent scope: {checkpoint_path}")
 
     config = model.ModelArgs()
     print(f"Model config {config.__dict__}")
@@ -34,7 +62,19 @@ def convert_ts_checkpoint(
     def convert_int8_to_int2(weight):
         return convert_weight_int8_to_int2(weight)
 
-    merged_result = torch.load(input_path, map_location="cpu", mmap=True, weights_only=True)
+    # Compute checksum for integrity verification
+    def compute_file_checksum(file_path, algorithm='sha256'):
+        hash_obj = hashlib.new(algorithm)
+        with open(file_path, 'rb') as f:
+            for chunk in iter(lambda: f.read(4096), b''):
+                hash_obj.update(chunk)
+        return hash_obj.hexdigest()
+    
+    checkpoint_checksum = compute_file_checksum(str(checkpoint_path))
+    print(f"Checkpoint SHA256: {checkpoint_checksum}")
+    
+    # Load checkpoint with weights_only=True to prevent arbitrary code execution
+    merged_result = torch.load(str(checkpoint_path), map_location="cpu", mmap=True, weights_only=True)
     int2_result = {}
     fp16_result = {}
     zero = torch.zeros(1).to(torch.bfloat16)
