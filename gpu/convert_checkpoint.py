@@ -13,6 +13,18 @@ from safetensors.torch import save_file
 import model
 from pack_weight import convert_weight_int8_to_int2
 
+def safe_path_join(base_dir, *path_parts):
+    """Safely join paths and prevent directory traversal."""
+    base = Path(base_dir).resolve()
+    target = base.joinpath(*path_parts).resolve()
+
+    try:
+        target.relative_to(base)
+    except ValueError:
+        raise ValueError(f"Path traversal detected: {path_parts} resolves outside {base}")
+
+    return target
+
 # Security: Setup audit logging
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -31,12 +43,12 @@ def verify_checkpoint_hash(checkpoint_path, expected_hash=None):
     except (IOError, OSError) as e:
         logger.error(f"Failed to read checkpoint for hashing: {e}")
         raise
-    
+
     computed_hash = sha256_hash.hexdigest()
     if expected_hash and computed_hash != expected_hash:
         logger.error(f"Checkpoint hash mismatch. Expected: {expected_hash}, Got: {computed_hash}")
         raise ValueError("Checkpoint integrity check failed")
-    
+
     logger.info(f"Checkpoint hash verified: {computed_hash}")
     return computed_hash
 
