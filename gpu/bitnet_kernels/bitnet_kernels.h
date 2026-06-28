@@ -47,9 +47,16 @@ __device__ void decode_i2s_to_i8s(T1 *_i2s, T2 *_i8s, const int N = 16)
   }
 }
 
-// Forward declaration of bounds checking helper
+// Forward declaration of bounds checking helpers for device pointer arithmetic
 __device__ inline bool safe_index_in_range(long long idx, long long max_size) {
   return idx >= 0 && idx < max_size;
+}
+
+__device__ inline bool safe_offset_arithmetic(long long base, long long offset, long long max_size) {
+  // Check for overflow: (base + offset) must not exceed max_size and must be >= 0
+  if (offset < 0 || base < 0) return false;
+  if (offset > max_size - base) return false; // Prevents overflow
+  return (base + offset) < max_size;
 }
 
 template <int M, int N, int K, int ws_num, int K_block_size, int N_block_size>
