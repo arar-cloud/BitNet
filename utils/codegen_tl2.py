@@ -2,6 +2,14 @@ import argparse
 import os
 from configparser import ConfigParser
 
+def sanitize_template_value(value, param_name):
+    """Sanitize values for safe template substitution."""
+    if not isinstance(value, int):
+        raise TypeError(f"{param_name} must be integer, got {type(value).__name__}")
+    if value < 1 or value > 1024:
+        raise ValueError(f"{param_name}={value} out of safe bounds")
+    return value
+
 def gen_ctor_code():
     kernel_code = "\n\
 #include \"ggml-bitnet.h\"\n\
