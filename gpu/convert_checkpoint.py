@@ -79,11 +79,18 @@ def convert_ts_checkpoint(
     *,
     input_path: str = "",
 ) -> None:
+    # Security: Check access and log operation
+    if not check_checkpoint_access():
+        logger.warning(f"Checkpoint access denied for path: {input_path}")
+        raise PermissionError("Not authorized to access checkpoints")
+    
     # Security: Validate input path
     input_path = validate_checkpoint_path(input_path)
+    logger.info(f"Loading checkpoint from: {input_path}")
 
     config = model.ModelArgs()
     print(f"Model config {config.__dict__}")
+    logger.debug(f"Model config: {config.__dict__}")
 
     def quant_weight_int8(weight):
         s = 1.0 / weight.abs().mean().clamp_(min=1e-5)
