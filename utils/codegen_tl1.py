@@ -1,6 +1,113 @@
 import argparse
 import os
+import sys
 from configparser import ConfigParser
+from pathlib import Path
+from typing import Dict, Any
+
+def validate_input_path(path_str, param_name='path'):
+    """
+    Validate input path to prevent path traversal attacks.
+    
+    Args:
+        path_str: Path string to validate
+        param_name: Name of parameter for error messages
+        
+    Returns:
+        Validated Path object
+        
+    Raises:
+        ValueError: If path is invalid or contains traversal attempts
+    """
+    if not isinstance(path_str, str):
+        raise ValueError(f"{param_name} must be string, got {type(path_str).__name__}")
+    
+    if len(path_str) == 0 or len(path_str) > 4096:
+        raise ValueError(f"{param_name} length invalid: {len(path_str)}")
+    
+    # Prevent path traversal
+    if '..' in path_str or path_str.startswith('/'):
+        raise ValueError(f"{param_name} contains path traversal: {path_str}")
+    
+    path = Path(path_str).resolve()
+    return path
+
+def validate_config_parameters(config_dict):
+    """
+    Validate configuration parameters from INI file.
+    
+    Args:
+        config_dict: Dictionary of config parameters
+        
+    Returns:
+        Validated dict with type-checked and bounds-verified parameters
+        
+    Raises:
+        ValueError: If any parameter is invalid
+    """
+    if not isinstance(config_dict, dict):
+        raise ValueError(f"Config must be dict, got {type(config_dict).__name__}")
+    
+    validated = {}
+    required_params = {'m': (1, 65536), 'k': (1, 65536), 
+                       'bm': (1, 512), 'bk': (1, 512), 'bmm': (1, 256)}
+    
+    for param_name, (min_val, max_val) in required_params.items():
+        if param_name not in config_dict:
+            raise ValueError(f"Missing required parameter: {param_name}")
+        
+        try:
+            value = int(config_dict[param_name])
+        except (ValueError, TypeError):
+            raise ValueError(f"Parameter {param_name} must be integer, got {config_dict[param_name]}")
+        
+        if value < min_val or value > max_val:
+            raise ValueError(f"Parameter {param_name}={value} out of bounds [{min_val}, {max_val}]")
+        
+        validated[param_name] = value
+    
+    return validated
+
+def load_config_file_safe(config_path):
+    """
+    Load configuration file with validation.
+    
+    Args:
+        config_path: Path to configuration file
+        
+    Returns:
+        Dict of validated configuration parameters
+    """
+    try:
+        config_path = validate_input_path(config_path, 'config_path')
+    except ValueError as e:
+        raise ValueError(f"Invalid config path: {e}")
+    
+    if not config_path.exists():
+        raise FileNotFoundError(f"Config file not found: {config_path}")
+    
+    if not config_path.is_file():
+        raise ValueError(f"Config path is not a file: {config_path}")
+    
+    # Limit file size to prevent DoS
+    file_size = config_path.stat().st_size
+    if file_size > 1024 * 1024:  # 1MB max
+        raise ValueError(f"Config file too large: {file_size} bytes")
+    
+    try:
+        parser = ConfigParser()
+        parser.read(str(config_path))
+        
+        if not parser.sections():
+            raise ValueError("Config file has no sections")
+        
+        # Extract first section and validate
+        section = parser.sections()[0]
+        config_dict = dict(parser.items(section))
+        
+        return validate_config_parameters(config_dict)
+    except Exception as e:
+        raise ValueError(f"Failed to load config file: {e}")
 
 def gen_ctor_code():
     kernel_code = "\n\
