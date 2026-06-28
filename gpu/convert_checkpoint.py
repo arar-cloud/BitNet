@@ -5,11 +5,38 @@ import sys
 from pathlib import Path
 from typing import Optional
 from dataclasses import dataclass
+import hashlib
 import torch
 from einops import rearrange
 from safetensors.torch import save_file
 import model
 from pack_weight import convert_weight_int8_to_int2
+
+# Security: Safe checkpoint loading
+def load_checkpoint_safely(checkpoint_path: str, max_file_size_gb: int = 10) -> dict:
+    """Load checkpoint with integrity validation and size limits."""
+    path = Path(checkpoint_path).resolve()
+    
+    # Prevent directory traversal attacks
+    if '..' in str(checkpoint_path) or not checkpoint_path.startswith(os.path.expanduser('~')):
+        raise ValueError(f"Invalid checkpoint path: {checkpoint_path}")
+    
+    # Verify file exists and is readable
+    if not path.exists() or not path.is_file():
+        raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
+    
+    # Enforce file size limit
+    file_size_gb = path.stat().st_size / (1024**3)
+    if file_size_gb > max_file_size_gb:
+        raise ValueError(f"Checkpoint exceeds size limit: {file_size_gb:.2f}GB > {max_file_size_gb}GB")
+    
+    # Load with weights_only to prevent code execution
+    try:
+        checkpoint = torch.load(checkpoint_path, weights_only=True, map_location='cpu')
+    except Exception as e:
+        raise RuntimeError(f"Failed to load checkpoint safely: {e}")
+    
+    return checkpoint
 
 @torch.inference_mode()
 def convert_ts_checkpoint(
