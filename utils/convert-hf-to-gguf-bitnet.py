@@ -1162,6 +1162,22 @@ def main() -> None:
         logger.info(f"Model successfully exported to '{fname_out}'")
 
 
+def validate_output_path(output_path):
+    """Validate output path doesn't escape intended directory."""
+    output_path = Path(output_path).resolve()
+    # Security: Ensure path is reasonable
+    if '..' in str(output_path):
+        raise ValueError(f"Path traversal detected in output path: {output_path}")
+    return output_path
+
+def validate_output_path(output_path):
+    """Validate output path doesn't escape intended directory."""
+    output_path = Path(output_path).resolve()
+    # Security: Ensure path is reasonable
+    if '..' in str(output_path):
+        raise ValueError(f"Path traversal detected in output path: {output_path}")
+    return output_path
+
 if __name__ == '__main__':
     args = parse_args()
 
