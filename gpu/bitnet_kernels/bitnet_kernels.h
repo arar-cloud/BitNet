@@ -18,6 +18,15 @@
 #define TVM_ENABLE_L2_PREFETCH 0
 #endif
 
+// Security: Tensor bounds validation
+#define VALIDATE_TENSOR_DIMS(M, N, K) \
+  do { \
+    if ((M) <= 0 || (N) <= 0 || (K) <= 0) return false; \
+    if ((M) > 1000000 || (N) > 1000000 || (K) > 1000000) return false; \
+    long long total_size = (long long)(M) * (N) * (K); \
+    if (total_size > 1073741824LL) return false; \
+  } while(0)
+
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 800
 #define TVM_ENBALE_EFFICIENT_SMEM_PTR_CAST 1
 #else
