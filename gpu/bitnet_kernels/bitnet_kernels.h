@@ -7,6 +7,10 @@
 #include <cuda_fp16.h>
 #include <cuda_bf16.h>
 
+// Security: Pointer validation macros
+#define VALIDATE_POINTER(ptr) if ((ptr) == nullptr) return false;
+#define VALIDATE_DIMENSION(dim) if ((dim) <= 0 || (dim) > 1000000) return false;
+
 
 #if (((__CUDACC_VER_MAJOR__ == 11) && (__CUDACC_VER_MINOR__ >= 4)) || (__CUDACC_VER_MAJOR__ > 11))
 #define TVM_ENABLE_L2_PREFETCH 1
@@ -14,15 +18,39 @@
 #define TVM_ENABLE_L2_PREFETCH 0
 #endif
 
+// Security: Tensor bounds validation
+#define VALIDATE_TENSOR_DIMS(M, N, K) \
+  do { \
+    if ((M) <= 0 || (N) <= 0 || (K) <= 0) return false; \
+    if ((M) > 1000000 || (N) > 1000000 || (K) > 1000000) return false; \
+    long long total_size = (long long)(M) * (N) * (K); \
+    if (total_size > 1073741824LL) return false; \
+  } while(0)
+
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ == 800
 #define TVM_ENBALE_EFFICIENT_SMEM_PTR_CAST 1
 #else
 #define TVM_ENBALE_EFFICIENT_SMEM_PTR_CAST 0
 #endif
 
+// Security: Safe index calculation with overflow detection
+__device__ inline bool safe_add(int a, int b, int& result) {
+  if ((b > 0 && a > INT_MAX - b) || (b < 0 && a < INT_MIN - b)) return false;
+  result = a + b;
+  return true;
+}
+
+__device__ inline bool safe_multiply(int a, int b, int& result) {
+  if (a > INT_MAX / b || a < INT_MIN / b) return false;
+  result = a * b;
+  return true;
+}
+
 template <typename T1, typename T2>
 __device__ void decode_i2s_to_i8s(T1 *_i2s, T2 *_i8s, const int N = 16)
 {
+  if (_i2s == nullptr || _i8s == nullptr) return;
+  if (N <= 0 || N > 1024) return;  // Security: validate dimension
   // convert 8 int2b_t to 8 int8b_t -> 2 int32
   uint *i8s = reinterpret_cast<uint *>(_i8s);
 

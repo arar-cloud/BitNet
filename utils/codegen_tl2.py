@@ -1,6 +1,135 @@
 import argparse
 import os
+import sys
 from configparser import ConfigParser
+from pathlib import Path
+from typing import Dict, Any
+
+def validate_input_path(path_str, param_name='path'):
+    """
+    Validate input path to prevent path traversal attacks.
+    
+    Args:
+        path_str: Path string to validate
+        param_name: Name of parameter for error messages
+        
+    Returns:
+        Validated Path object
+        
+    Raises:
+        ValueError: If path is invalid or contains traversal attempts
+    """
+    if not isinstance(path_str, str):
+        raise ValueError(f"{param_name} must be string, got {type(path_str).__name__}")
+    
+    if len(path_str) == 0 or len(path_str) > 4096:
+        raise ValueError(f"{param_name} length invalid: {len(path_str)}")
+    
+    # Prevent path traversal
+    if '..' in path_str or path_str.startswith('/'):
+        raise ValueError(f"{param_name} contains path traversal: {path_str}")
+    
+    path = Path(path_str).resolve()
+    return path
+
+def load_config_file_safe(config_path):
+    """
+    Load configuration file with validation.
+    
+    Args:
+        config_path: Path to configuration file
+        
+    Returns:
+        Dict of validated configuration parameters
+    """
+    try:
+        config_path = validate_input_path(config_path, 'config_path')
+    except ValueError as e:
+        raise ValueError(f"Invalid config path: {e}")
+    
+    if not config_path.exists():
+        raise FileNotFoundError(f"Config file not found: {config_path}")
+    
+    if not config_path.is_file():
+        raise ValueError(f"Config path is not a file: {config_path}")
+    
+    # Limit file size to prevent DoS
+    file_size = config_path.stat().st_size
+    if file_size > 1024 * 1024:  # 1MB max
+        raise ValueError(f"Config file too large: {file_size} bytes")
+    
+    try:
+        parser = ConfigParser()
+        parser.read(str(config_path))
+        
+        if not parser.sections():
+            raise ValueError("Config file has no sections")
+        
+        # Extract and validate parameters
+        all_params = {}
+        for section in parser.sections():
+            for key, value in parser.items(section):
+                try:
+                    all_params[key] = int(value)
+                except ValueError:
+                    raise ValueError(f"Parameter {key} must be integer, got {value}")
+        
+        return all_params
+    except Exception as e:
+        raise ValueError(f"Failed to load config file: {e}")
+
+def sanitize_generated_code(code_str):
+    """
+    Sanitize generated C code to prevent unsafe constructs.
+    
+    Args:
+        code_str: Generated C code string
+        
+    Returns:
+        Sanitized C code
+        
+    Raises:
+        ValueError: If code contains unsafe patterns
+    """
+    if not isinstance(code_str, str):
+        raise ValueError(f"Code must be string, got {type(code_str).__name__}")
+    
+    # Check for dangerous patterns
+    dangerous_patterns = [
+        r'exec\s*\(',
+        r'eval\s*\(',
+        r'system\s*\(',
+        r'popen\s*\(',
+        r'__asm__',
+        r'volatile\s+\*',
+        r'reinterpret_cast.*\*',
+    ]
+    
+    import re
+    for pattern in dangerous_patterns:
+        if re.search(pattern, code_str, re.IGNORECASE):
+            raise ValueError(f"Generated code contains unsafe pattern: {pattern}")
+    
+    # Validate balanced braces and parentheses
+    if code_str.count('{') != code_str.count('}'):
+        raise ValueError("Generated code has unbalanced braces")
+    
+    if code_str.count('(') != code_str.count(')'):
+        raise ValueError("Generated code has unbalanced parentheses")
+    
+    # Check code size is reasonable
+    if len(code_str) > 1024 * 1024:  # 1MB max
+        raise ValueError(f"Generated code too large: {len(code_str)} bytes")
+    
+    return code_str
+
+def sanitize_template_value(value, param_name):
+    """Sanitize values for safe template substitution."""
+    if not isinstance(value, int):
+        raise TypeError(f"{param_name} must be integer, got {type(value).__name__}")
+    if value < 1 or value > 1024:
+        raise ValueError(f"{param_name}={value} out of safe bounds")
+    return value
 
 def gen_ctor_code():
     kernel_code = "\n\
@@ -713,6 +842,14 @@ if __name__ == "__main__":
     tbl_impl_code = []
     k_list = []
 
+    # Security: Verify list lengths match before processing
+    if not (len(kernel_shapes) > 0 and len(BM_list) > 0 and len(BK_list) > 0 and len(bm_list) > 0):
+        raise ValueError("Kernel configuration lists are empty")
+    
+    if not (len(BM_list) == len(BK_list) == len(bm_list)):
+        raise ValueError(f"Configuration list length mismatch: "
+                        f"BM_list({len(BM_list)}) BK_list({len(BK_list)}) bm_list({len(bm_list)})")
+    
     for i in range(len(kernel_shapes)):
         k_list.append(get_three_k_two_k(kernel_shapes[i][1], BK_list[i]))
 
